@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Block plaintext HTTP for TrackGuard itself; only optional HTTPS blocklist updates allowed. -->
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>

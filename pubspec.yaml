@@ -1,0 +1,18 @@
+name: trackguard
+description: "TrackGuard — On-device Android privacy auditor and local VPN tracker blocker with Zero-Touch UPI/Banking safety."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.10.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
