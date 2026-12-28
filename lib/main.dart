@@ -52,6 +52,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _tab = 0;
   bool _vpnBusy = false;
   bool _appsLoading = false;
+  bool _scanningTrackers = false;
+  String? _appsError;
+  int _scanGeneration = 0;
   bool _includeSystem = false;
   String _logFilter = 'all';
 
@@ -108,17 +111,21 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 
   Future<void> _refreshAll({required bool includeAppScan}) async {
-    await _refreshStatusAndStats();
-    await _refreshLogs();
-    if (includeAppScan) {
-      await _scanApps();
-    }
+    // Run app scan in parallel so Data & Perms never waits on stats/logs.
+    final futures = <Future<void>>[
+      _refreshStatusAndStats(),
+      _refreshLogs(),
+      if (includeAppScan) _scanApps(),
+    ];
+    await Future.wait(futures);
   }
 
   Future<void> _refreshStatusAndStats() async {
     try {
-      final s = await _bridge.getStatus();
-      final st = await _bridge.getTodayStats();
+      final s = await _bridge.getStatus().timeout(const Duration(seconds: 8));
+      final st = await _bridge.getTodayStats().timeout(
+        const Duration(seconds: 8),
+      );
       if (!mounted) return;
       setState(() {
         _status = s;
@@ -129,7 +136,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   Future<void> _refreshLogs() async {
     try {
-      final l = await _bridge.getRecentLogs(limit: 200);
+      final l = await _bridge
+          .getRecentLogs(limit: 200)
+          .timeout(const Duration(seconds: 8));
       if (!mounted) return;
       setState(() => _logs = l);
     } catch (_) {}
@@ -137,19 +146,48 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   Future<void> _scanApps() async {
     if (!mounted) return;
-    setState(() => _appsLoading = true);
+    final gen = ++_scanGeneration;
+    setState(() {
+      if (_apps.isEmpty) _appsLoading = true;
+      _appsError = null;
+      _scanningTrackers = false;
+    });
+
+    // Phase 1: INSTANT list of apps + granted permissions (uses cached DEX results if any).
     try {
-      final list = await _bridge.scanApps(
-        includeSystem: _includeSystem,
-        runDexScan: true,
-      );
-      if (!mounted) return;
+      final fastList = await _bridge
+          .scanApps(includeSystem: _includeSystem, runDexScan: false)
+          .timeout(const Duration(seconds: 15));
+      if (!mounted || gen != _scanGeneration) return;
       setState(() {
-        _apps = list;
+        _apps = fastList;
         _appsLoading = false;
+        _appsError = null;
+        _scanningTrackers = true;
+      });
+    } catch (e) {
+      if (!mounted || gen != _scanGeneration) return;
+      setState(() {
+        _appsLoading = false;
+        _scanningTrackers = false;
+        _appsError = _apps.isEmpty ? 'Could not load installed apps: $e' : null;
+      });
+      return;
+    }
+
+    // Phase 2: Fast single-pass DEX tracker scan in background (never blocks viewing apps).
+    try {
+      final fullList = await _bridge
+          .scanApps(includeSystem: _includeSystem, runDexScan: true)
+          .timeout(const Duration(seconds: 60));
+      if (!mounted || gen != _scanGeneration) return;
+      setState(() {
+        _apps = fullList;
+        _scanningTrackers = false;
       });
     } catch (_) {
-      if (mounted) setState(() => _appsLoading = false);
+      if (!mounted || gen != _scanGeneration) return;
+      setState(() => _scanningTrackers = false);
     }
   }
 
@@ -243,6 +281,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           DataPermsScreen(
             apps: _apps,
             loading: _appsLoading,
+            scanningTrackers: _scanningTrackers,
+            errorMessage: _appsError,
             includeSystem: _includeSystem,
             onToggleIncludeSystem: (v) {
               setState(() => _includeSystem = v);
@@ -279,6 +319,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           selectedIndex: _tab,
           onDestinationSelected: (i) {
             setState(() => _tab = i);
+            if (i == 1 && _apps.isEmpty && !_appsLoading) _scanApps();
             if (i == 2) _refreshLogs();
             if (i == 0) _refreshStatusAndStats();
           },

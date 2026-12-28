@@ -65,7 +65,7 @@ class AppPermissionScanner(
         blockedCounts: Map<String, Int>
     ): List<Map<String, Any>> {
         val pm = context.packageManager
-        val packages = pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)
+        val packages = loadInstalledPackagesSafe(pm)
         val zeroTouch = prefs.getZeroTouchPackages()
         val perAppModes = prefs.getPerAppModes()
         val usageMap = queryRecentUsageMs()
@@ -83,7 +83,7 @@ class AppPermissionScanner(
 
             val label = try {
                 pm.getApplicationLabel(ai).toString()
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
                 pkg
             }
 
@@ -91,10 +91,10 @@ class AppPermissionScanner(
             val highCount = grantedPerms.count { it["risk"] == "high" }
             val permWeight = grantedPerms.sumOf { (it["weight"] as? Int) ?: 0 }
 
-            val trackers = if (runDexScan && !isSystem) {
-                dexScanner.scanApp(ai, pkgInfo.lastUpdateTime)
-            } else {
-                emptyList()
+            val trackers = when {
+                isSystem -> emptyList()
+                runDexScan -> dexScanner.scanApp(ai, pkgInfo.lastUpdateTime)
+                else -> dexScanner.getCachedTrackers(pkg, pkgInfo.lastUpdateTime)
             }
 
             val blockedCount = blockedCounts[pkg] ?: 0
@@ -147,6 +147,10 @@ class AppPermissionScanner(
             )
         }
 
+        if (runDexScan) {
+            dexScanner.persistCacheIfDirty()
+        }
+
         // Sort: highest risk/tracker count first, then blocked count, then label.
         results.sortWith(
             compareByDescending<Map<String, Any>> { (it["blockedCount"] as Int) > 0 }
@@ -155,6 +159,27 @@ class AppPermissionScanner(
                 .thenBy { (it["appLabel"] as String).lowercase() }
         )
         return results
+    }
+
+    private fun loadInstalledPackagesSafe(pm: PackageManager): List<PackageInfo> {
+        return try {
+            pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)
+        } catch (_: Throwable) {
+            // Fallback for devices with 250+ apps where bulk GET_PERMISSIONS hits TransactionTooLargeException.
+            val apps = try {
+                pm.getInstalledApplications(0)
+            } catch (_: Throwable) {
+                return emptyList()
+            }
+            val list = ArrayList<PackageInfo>(apps.size)
+            for (ai in apps) {
+                try {
+                    list.add(pm.getPackageInfo(ai.packageName, PackageManager.GET_PERMISSIONS))
+                } catch (_: Throwable) {
+                }
+            }
+            list
+        }
     }
 
     fun inspectSingleApp(packageName: String, blockedCount: Int): Map<String, Any>? {
