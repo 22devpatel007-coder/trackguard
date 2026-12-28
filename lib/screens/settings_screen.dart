@@ -4,6 +4,8 @@ import '../models/trackguard_models.dart';
 import '../services/trackguard_bridge.dart';
 import '../theme/app_theme.dart';
 
+/// Clean Black & White Settings screen.
+/// Technical controls are tucked neatly inside a collapsible "Advanced" section.
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
@@ -53,8 +55,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       SnackBar(
         content: Text(
           ok
-              ? 'Updated community lists: ${res['count']} domains merged.'
-              : 'Refresh failed (kept offline list safely): ${res['error']}',
+              ? 'Blocklists updated (${res['count']} domains).'
+              : 'Could not update lists. Offline list is still active.',
         ),
       ),
     );
@@ -67,13 +69,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppTheme.surface,
-        title: Text(isAllow ? 'Allow Custom Domain' : 'Block Custom Domain'),
+        title: Text(isAllow ? 'Allow website' : 'Block website'),
         content: TextField(
           controller: ctrl,
           autofocus: true,
-          decoration: const InputDecoration(
-            hintText: 'e.g. tracker.example.com',
-          ),
+          decoration: const InputDecoration(hintText: 'example.com'),
         ),
         actions: [
           TextButton(
@@ -105,66 +105,89 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
       children: [
-        // Packet Engine Controls
+        // Privacy Shortcuts
         Card(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(16, 14, 16, 4),
-                child: Text(
-                  'Packet Engine Protections',
-                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+              ListTile(
+                title: const Text(
+                  'Delete Advertising ID',
+                  style: TextStyle(fontWeight: FontWeight.w600),
                 ),
-              ),
-              SwitchListTile(
-                value: status.routeIpv6,
-                activeThumbColor: AppTheme.emerald,
-                title: const Text('IPv6 Leak Protection'),
                 subtitle: const Text(
-                  'Routes IPv6 through local shield (important for Jio/Airtel).',
-                  style: TextStyle(fontSize: 11.5, color: AppTheme.slate),
+                  'Stops cross-app ad matching across shopping & social apps.',
+                  style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                 ),
-                onChanged: (v) async {
-                  await widget.bridge.setEngineOption('routeIpv6', v);
-                  widget.onRefreshAll();
-                },
+                trailing: const Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppTheme.textSecondary,
+                ),
+                onTap: () => widget.bridge.openAdsSettings(),
               ),
-              SwitchListTile(
-                value: status.blockQuic,
-                activeThumbColor: AppTheme.emerald,
-                title: const Text('Force QUIC (UDP 443) → TCP 443'),
-                subtitle: const Text(
-                  'Sends ICMP unreachable so apps fall back to inspectable TLS SNI.',
-                  style: TextStyle(fontSize: 11.5, color: AppTheme.slate),
+              const Divider(),
+              ListTile(
+                title: const Text(
+                  'Android Privacy Dashboard',
+                  style: TextStyle(fontWeight: FontWeight.w600),
                 ),
-                onChanged: (v) async {
-                  await widget.bridge.setEngineOption('blockQuic', v);
-                  widget.onRefreshAll();
-                },
+                subtitle: const Text(
+                  'See exact time apps used camera, mic, or location.',
+                  style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                ),
+                trailing: const Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppTheme.textSecondary,
+                ),
+                onTap: () => widget.bridge.openPrivacyDashboard(),
               ),
-              SwitchListTile(
-                value: status.blockDotDoh,
-                activeThumbColor: AppTheme.emerald,
-                title: const Text('Block DoT / DoH Bypass (Strict Mode)'),
-                subtitle: const Text(
-                  'Stops tracker SDKs from bypassing inspection via port 853 or 1.1.1.1.',
-                  style: TextStyle(fontSize: 11.5, color: AppTheme.slate),
+              const Divider(),
+              ListTile(
+                title: const Text(
+                  'Keep running in background',
+                  style: TextStyle(fontWeight: FontWeight.w600),
                 ),
-                onChanged: (v) async {
-                  await widget.bridge.setEngineOption('blockDotDoh', v);
-                  widget.onRefreshAll();
-                },
+                subtitle: Text(
+                  status.ignoringBatteryOptimizations
+                      ? 'Battery saver allowed.'
+                      : 'Tap so ${status.manufacturer} does not stop TrackGuard.',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+                trailing: const Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppTheme.textSecondary,
+                ),
+                onTap: () =>
+                    widget.bridge.requestBatteryOptimizationExemption(),
+              ),
+              const Divider(),
+              ListTile(
+                title: const Text(
+                  'Always-On VPN',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: const Text(
+                  'Open phone VPN settings to keep TrackGuard always on.',
+                  style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                ),
+                trailing: const Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppTheme.textSecondary,
+                ),
+                onTap: () => widget.bridge.openVpnSettings(),
               ),
             ],
           ),
         ),
 
         const SizedBox(height: 12),
-        // Blocklist categories & refresh
+
+        // What to block
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -172,69 +195,51 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   children: [
                     const Expanded(
                       child: Text(
-                        'Tracker Blocklists',
+                        'What to block',
                         style: TextStyle(
-                          fontSize: 14.5,
+                          fontSize: 15,
                           fontWeight: FontWeight.w700,
+                          color: AppTheme.textPrimary,
                         ),
                       ),
                     ),
-                    FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppTheme.surfaceAlt,
-                        foregroundColor: AppTheme.emerald,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
-                      ),
+                    OutlinedButton(
                       onPressed: _refreshingList ? null : _refreshBlocklists,
-                      icon: _refreshingList
-                          ? const SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: AppTheme.emerald,
-                              ),
-                            )
-                          : const Icon(Icons.refresh_rounded, size: 16),
-                      label: const Text(
-                        'Update Lists',
-                        style: TextStyle(fontSize: 12),
+                      child: Text(
+                        _refreshingList ? 'Updating...' : 'Update',
+                        style: const TextStyle(fontSize: 12.5),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  info == null
-                      ? 'Loading bundled offline lists...'
-                      : 'Active: ${info.totalRules} domain rules (${info.externalDomainCount} community) • v${info.version}',
-                  style: const TextStyle(fontSize: 11.5, color: AppTheme.slate),
-                ),
-                const SizedBox(height: 8),
-                if (info != null)
+                if (info != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    '${info.totalRules} tracker rules active',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   for (final cat in info.categories)
                     SwitchListTile(
                       dense: true,
                       contentPadding: EdgeInsets.zero,
                       value: cat.enabled,
-                      activeThumbColor: cat.defaultStrictOnly
-                          ? AppTheme.amber
-                          : AppTheme.emerald,
                       title: Text(
-                        '${cat.label}${cat.defaultStrictOnly ? ' (Strict)' : ''}',
+                        cat.label,
                         style: const TextStyle(
-                          fontSize: 13,
+                          fontSize: 13.5,
                           fontWeight: FontWeight.w600,
+                          color: AppTheme.textPrimary,
                         ),
                       ),
                       subtitle: Text(
-                        cat.dataCollected.join(' • '),
+                        cat.dataCollected.join(', '),
                         style: const TextStyle(
-                          fontSize: 10.5,
-                          color: AppTheme.slate,
+                          fontSize: 11.5,
+                          color: AppTheme.textSecondary,
                         ),
                       ),
                       onChanged: (v) async {
@@ -243,70 +248,65 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         await _load();
                       },
                     ),
+                ],
               ],
             ),
           ),
         ),
 
         const SizedBox(height: 12),
-        // Custom Domain Overrides
+
+        // Custom Allowed / Blocked websites
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Custom Domain Rules',
-                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+                  'Custom rules',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.textPrimary,
+                  ),
                 ),
                 const SizedBox(height: 10),
                 Row(
                   children: [
                     Expanded(
-                      child: OutlinedButton.icon(
+                      child: OutlinedButton(
                         onPressed: () => _promptAddDomain(isAllow: true),
-                        icon: const Icon(
-                          Icons.check_rounded,
-                          size: 16,
-                          color: AppTheme.emerald,
-                        ),
-                        label: const Text('Add Allow'),
+                        child: const Text('Allow site'),
                       ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: OutlinedButton.icon(
+                      child: FilledButton(
                         onPressed: () => _promptAddDomain(isAllow: false),
-                        icon: const Icon(
-                          Icons.block_rounded,
-                          size: 16,
-                          color: AppTheme.crimson,
-                        ),
-                        label: const Text('Add Block'),
+                        child: const Text('Block site'),
                       ),
                     ),
                   ],
                 ),
                 if (_allowDomains.isNotEmpty) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   const Text(
-                    'Allowed Domains',
+                    'Always allowed',
                     style: TextStyle(
-                      fontSize: 11.5,
-                      color: AppTheme.emerald,
+                      fontSize: 12,
                       fontWeight: FontWeight.w700,
+                      color: AppTheme.textSecondary,
                     ),
                   ),
+                  const SizedBox(height: 6),
                   Wrap(
                     spacing: 6,
+                    runSpacing: 4,
                     children: [
                       for (final d in _allowDomains)
                         InputChip(
-                          label: Text(
-                            d,
-                            style: const TextStyle(fontSize: 11.5),
-                          ),
+                          label: Text(d),
                           onDeleted: () async {
                             await widget.bridge.removeCustomRule(d);
                             await _load();
@@ -316,24 +316,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ],
                 if (_blockDomains.isNotEmpty) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   const Text(
-                    'Blocked Domains',
+                    'Always blocked',
                     style: TextStyle(
-                      fontSize: 11.5,
-                      color: AppTheme.crimson,
+                      fontSize: 12,
                       fontWeight: FontWeight.w700,
+                      color: AppTheme.textSecondary,
                     ),
                   ),
+                  const SizedBox(height: 6),
                   Wrap(
                     spacing: 6,
+                    runSpacing: 4,
                     children: [
                       for (final d in _blockDomains)
                         InputChip(
-                          label: Text(
-                            d,
-                            style: const TextStyle(fontSize: 11.5),
-                          ),
+                          label: Text(d),
                           onDeleted: () async {
                             await widget.bridge.removeCustomRule(d);
                             await _load();
@@ -348,109 +347,90 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
 
         const SizedBox(height: 12),
-        // Health Check & OEM Survival
+
+        // Advanced technical switches tucked away cleanly
         Card(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(16, 14, 16, 4),
-                child: Text(
-                  'Protection Health & Privacy Checklist',
-                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+          child: Theme(
+            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
+              title: const Text(
+                'Advanced',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.textPrimary,
                 ),
               ),
-              ListTile(
-                leading: Icon(
-                  status.ignoringBatteryOptimizations
-                      ? Icons.battery_saver_rounded
-                      : Icons.battery_alert_rounded,
-                  color: status.ignoringBatteryOptimizations
-                      ? AppTheme.emerald
-                      : AppTheme.crimson,
-                ),
-                title: const Text('Battery Optimization'),
-                subtitle: Text(
-                  status.ignoringBatteryOptimizations
-                      ? 'Unrestricted — safe from ${status.manufacturer} background killer.'
-                      : 'Restricted — tap to allow background running.',
-                  style: const TextStyle(fontSize: 11.5, color: AppTheme.slate),
-                ),
-                trailing: const Icon(
-                  Icons.chevron_right_rounded,
-                  color: AppTheme.slate,
-                ),
-                onTap: () =>
-                    widget.bridge.requestBatteryOptimizationExemption(),
+              subtitle: const Text(
+                'Network engine options & optional usage access',
+                style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
               ),
-              ListTile(
-                leading: const Icon(Icons.vpn_key_rounded, color: AppTheme.sky),
-                title: const Text('Always-On VPN Settings'),
-                subtitle: const Text(
-                  'Enable Always-On VPN for TrackGuard in Android Settings.',
-                  style: TextStyle(fontSize: 11.5, color: AppTheme.slate),
+              iconColor: AppTheme.white,
+              collapsedIconColor: AppTheme.textSecondary,
+              children: [
+                const Divider(),
+                SwitchListTile(
+                  value: status.routeIpv6,
+                  title: const Text('Filter IPv6 traffic'),
+                  subtitle: const Text(
+                    'Prevents leaks on IPv6 mobile networks.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.textSecondary,
+                    ),
+                  ),
+                  onChanged: (v) async {
+                    await widget.bridge.setEngineOption('routeIpv6', v);
+                    widget.onRefreshAll();
+                  },
                 ),
-                trailing: const Icon(
-                  Icons.chevron_right_rounded,
-                  color: AppTheme.slate,
+                SwitchListTile(
+                  value: status.blockQuic,
+                  title: const Text('Fallback QUIC to TCP'),
+                  subtitle: const Text(
+                    'Helps inspect encrypted tracker domains reliably.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.textSecondary,
+                    ),
+                  ),
+                  onChanged: (v) async {
+                    await widget.bridge.setEngineOption('blockQuic', v);
+                    widget.onRefreshAll();
+                  },
                 ),
-                onTap: () => widget.bridge.openVpnSettings(),
-              ),
-              ListTile(
-                leading: const Icon(
-                  Icons.fingerprint_rounded,
-                  color: AppTheme.amber,
+                SwitchListTile(
+                  value: status.blockDotDoh,
+                  title: const Text('Block DNS bypass in Strong mode'),
+                  subtitle: const Text(
+                    'Stops tracker SDKs using private DNS servers.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.textSecondary,
+                    ),
+                  ),
+                  onChanged: (v) async {
+                    await widget.bridge.setEngineOption('blockDotDoh', v);
+                    widget.onRefreshAll();
+                  },
                 ),
-                title: const Text('Delete Android Advertising ID'),
-                subtitle: const Text(
-                  'Breaks cross-app retargeting ID used by Meta/Google/Amazon.',
-                  style: TextStyle(fontSize: 11.5, color: AppTheme.slate),
+                ListTile(
+                  title: const Text('Usage Access (Optional)'),
+                  subtitle: Text(
+                    status.hasUsageAccess ? 'Enabled' : 'Off',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.textSecondary,
+                    ),
+                  ),
+                  trailing: const Icon(
+                    Icons.chevron_right_rounded,
+                    color: AppTheme.textSecondary,
+                  ),
+                  onTap: () => widget.bridge.openUsageAccessSettings(),
                 ),
-                trailing: const Icon(
-                  Icons.chevron_right_rounded,
-                  color: AppTheme.slate,
-                ),
-                onTap: () => widget.bridge.openAdsSettings(),
-              ),
-              ListTile(
-                leading: const Icon(
-                  Icons.privacy_tip_outlined,
-                  color: AppTheme.emerald,
-                ),
-                title: const Text('OS Privacy Dashboard'),
-                subtitle: const Text(
-                  'See exact camera, mic & location access timestamps.',
-                  style: TextStyle(fontSize: 11.5, color: AppTheme.slate),
-                ),
-                trailing: const Icon(
-                  Icons.chevron_right_rounded,
-                  color: AppTheme.slate,
-                ),
-                onTap: () => widget.bridge.openPrivacyDashboard(),
-              ),
-              ListTile(
-                leading: Icon(
-                  status.hasUsageAccess
-                      ? Icons.insights_rounded
-                      : Icons.history_toggle_off_rounded,
-                  color: status.hasUsageAccess
-                      ? AppTheme.emerald
-                      : AppTheme.slate,
-                ),
-                title: const Text('Optional: Usage Access Context'),
-                subtitle: Text(
-                  status.hasUsageAccess
-                      ? 'Granted — shows when apps were recently used.'
-                      : 'Optional OS toggle for recency insights.',
-                  style: const TextStyle(fontSize: 11.5, color: AppTheme.slate),
-                ),
-                trailing: const Icon(
-                  Icons.chevron_right_rounded,
-                  color: AppTheme.slate,
-                ),
-                onTap: () => widget.bridge.openUsageAccessSettings(),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ],

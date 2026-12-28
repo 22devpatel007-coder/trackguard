@@ -5,6 +5,7 @@ import '../services/trackguard_bridge.dart';
 import '../theme/app_theme.dart';
 import '../widgets/risk_badge.dart';
 
+/// Clean Black & White activity feed.
 class LiveLogScreen extends StatelessWidget {
   const LiveLogScreen({
     super.key,
@@ -34,21 +35,21 @@ class LiveLogScreen extends StatelessWidget {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
           child: Row(
             children: [
-              _pill('all', 'All (${events.length})'),
+              _chip('all', 'All (${events.length})'),
               const SizedBox(width: 6),
-              _pill('block', 'Blocked'),
+              _chip('block', 'Blocked'),
               const SizedBox(width: 6),
-              _pill('allow', 'Allowed'),
+              _chip('allow', 'Allowed'),
               const Spacer(),
               IconButton(
-                tooltip: 'Clear local logs',
+                tooltip: 'Clear activity',
                 onPressed: events.isEmpty ? null : onClear,
                 icon: const Icon(
                   Icons.delete_outline_rounded,
-                  color: AppTheme.slate,
+                  color: AppTheme.textSecondary,
                 ),
               ),
             ],
@@ -58,118 +59,93 @@ class LiveLogScreen extends StatelessWidget {
           child: visible.isEmpty
               ? const Center(
                   child: Padding(
-                    padding: EdgeInsets.all(24),
+                    padding: EdgeInsets.all(28),
                     child: Text(
-                      'No live activity yet.\nStart TrackGuard Shield and open apps to see real-time tracker requests here.',
+                      'No activity yet.\nTurn ON protection on Home and open any app to see blocked trackers here.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: AppTheme.slate, height: 1.45),
+                      style: TextStyle(
+                        color: AppTheme.textSecondary,
+                        height: 1.5,
+                        fontSize: 13.5,
+                      ),
                     ),
                   ),
                 )
               : ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
                   itemCount: visible.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 8),
                   itemBuilder: (ctx, i) {
                     final e = visible[i];
                     return Card(
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(18),
-                        onTap: () => _showEventActions(ctx, e),
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () => _showDetails(ctx, e),
                         child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Row(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Padding(
-                                padding: const EdgeInsets.only(top: 2),
-                                child: Icon(
-                                  e.isBlocked
-                                      ? Icons.block_rounded
-                                      : Icons.check_circle_outline_rounded,
-                                  color: e.isBlocked
-                                      ? AppTheme.crimson
-                                      : AppTheme.emerald,
-                                  size: 19,
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            e.appLabel,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w700,
-                                              fontSize: 13.5,
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                        Text(
-                                          _formatTime(e.timestampMs),
-                                          style: const TextStyle(
-                                            fontSize: 10.5,
-                                            color: AppTheme.slate,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      e.domain.isNotEmpty
-                                          ? e.domain
-                                          : '${e.remoteIp}:${e.remotePort}',
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        color: e.isBlocked
-                                            ? AppTheme.crimson
-                                            : AppTheme.textPrimary,
-                                        fontWeight: FontWeight.w500,
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      e.appLabel,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 14.5,
+                                        color: AppTheme.textPrimary,
                                       ),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
-                                    const SizedBox(height: 4),
-                                    Wrap(
-                                      spacing: 6,
-                                      runSpacing: 4,
-                                      children: [
-                                        RiskBadge(
-                                          level: e.isBlocked ? 'high' : 'low',
-                                          labelOverride: e.isBlocked
-                                              ? 'BLOCKED'
-                                              : 'ALLOWED',
-                                        ),
-                                        if (e.viaCname)
-                                          const RiskBadge(
-                                            level: 'medium',
-                                            labelOverride: 'CNAME',
-                                          ),
-                                        if (e.owner.isNotEmpty)
-                                          Text(
-                                            e.owner,
-                                            style: const TextStyle(
-                                              fontSize: 11,
-                                              color: AppTheme.slate,
-                                            ),
-                                          ),
-                                        Text(
-                                          '${e.protocol}:${e.remotePort}',
-                                          style: const TextStyle(
-                                            fontSize: 11,
-                                            color: AppTheme.slate,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
+                                  ),
+                                  const SizedBox(width: 8),
+                                  RiskBadge(
+                                    level: e.isBlocked ? 'high' : 'low',
+                                    labelOverride: e.isBlocked
+                                        ? 'BLOCKED'
+                                        : 'ALLOWED',
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                e.domain.isNotEmpty
+                                    ? e.domain
+                                    : '${e.remoteIp}:${e.remotePort}',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: AppTheme.textPrimary,
                                 ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 4),
+                              Row(
+                                children: [
+                                  if (e.owner.isNotEmpty)
+                                    Expanded(
+                                      child: Text(
+                                        e.owner,
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          color: AppTheme.textSecondary,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    )
+                                  else
+                                    const Spacer(),
+                                  Text(
+                                    _formatTime(e.timestampMs),
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      color: AppTheme.textMuted,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
@@ -183,92 +159,86 @@ class LiveLogScreen extends StatelessWidget {
     );
   }
 
-  Widget _pill(String id, String label) {
+  Widget _chip(String id, String label) {
     final selected = filter == id;
     return ChoiceChip(
-      label: Text(label, style: const TextStyle(fontSize: 12)),
+      label: Text(label),
       selected: selected,
       onSelected: (_) => onChangeFilter(id),
-      selectedColor: AppTheme.emerald.withValues(alpha: 0.2),
-      side: BorderSide(color: selected ? AppTheme.emerald : AppTheme.border),
     );
   }
 
-  void _showEventActions(BuildContext context, TrafficLogEvent e) {
+  void _showDetails(BuildContext context, TrafficLogEvent e) {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: AppTheme.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        side: BorderSide(color: AppTheme.border),
       ),
       builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+        padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               e.domain.isNotEmpty ? e.domain : e.remoteIp,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                color: AppTheme.textPrimary,
+              ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Text(
-              'App: ${e.appLabel} (${e.packageName})',
-              style: const TextStyle(fontSize: 12, color: AppTheme.slate),
-            ),
-            Text(
-              'Remote: ${e.remoteIp}:${e.remotePort} (${e.protocol})',
-              style: const TextStyle(fontSize: 12, color: AppTheme.slate),
+              'App: ${e.appLabel}',
+              style: const TextStyle(
+                fontSize: 13,
+                color: AppTheme.textSecondary,
+              ),
             ),
             if (e.owner.isNotEmpty)
               Text(
-                'Owner: ${e.owner}',
-                style: const TextStyle(fontSize: 12, color: AppTheme.slate),
-              ),
-            if (e.reason.isNotEmpty)
-              Text(
-                'Reason: ${e.reason}',
-                style: const TextStyle(fontSize: 12, color: AppTheme.slate),
+                'Company: ${e.owner}',
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: AppTheme.textSecondary,
+                ),
               ),
             if (e.dataCollected.isNotEmpty) ...[
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               Text(
-                'Typical data: ${e.dataCollected}',
-                style: const TextStyle(fontSize: 12, color: AppTheme.amber),
+                'Data typically collected: ${e.dataCollected}',
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: AppTheme.textPrimary,
+                ),
               ),
             ],
             if (e.domain.isNotEmpty) ...[
-              const SizedBox(height: 16),
+              const SizedBox(height: 18),
               Row(
                 children: [
                   Expanded(
-                    child: OutlinedButton.icon(
+                    child: OutlinedButton(
                       onPressed: () async {
                         await bridge.allowDomain(e.domain);
                         if (ctx.mounted) Navigator.pop(ctx);
                         onRuleUpdated();
                       },
-                      icon: const Icon(
-                        Icons.check_rounded,
-                        color: AppTheme.emerald,
-                      ),
-                      label: const Text('Allow Domain'),
+                      child: const Text('Allow Site'),
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppTheme.crimson,
-                        foregroundColor: Colors.white,
-                      ),
+                    child: FilledButton(
                       onPressed: () async {
                         await bridge.blockDomain(e.domain);
                         if (ctx.mounted) Navigator.pop(ctx);
                         onRuleUpdated();
                       },
-                      icon: const Icon(Icons.block_rounded),
-                      label: const Text('Block Domain'),
+                      child: const Text('Block Site'),
                     ),
                   ),
                 ],
@@ -283,6 +253,6 @@ class LiveLogScreen extends StatelessWidget {
   String _formatTime(int ms) {
     final dt = DateTime.fromMillisecondsSinceEpoch(ms);
     String two(int n) => n.toString().padLeft(2, '0');
-    return '${two(dt.hour)}:${two(dt.minute)}:${two(dt.second)}';
+    return '${two(dt.hour)}:${two(dt.minute)}';
   }
 }
