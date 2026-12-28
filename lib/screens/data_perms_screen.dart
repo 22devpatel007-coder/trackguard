@@ -14,6 +14,8 @@ class DataPermsScreen extends StatefulWidget {
     super.key,
     required this.apps,
     required this.loading,
+    this.scanningTrackers = false,
+    this.errorMessage,
     required this.includeSystem,
     required this.onToggleIncludeSystem,
     required this.onRefresh,
@@ -23,6 +25,8 @@ class DataPermsScreen extends StatefulWidget {
 
   final List<AppAuditItem> apps;
   final bool loading;
+  final bool scanningTrackers;
+  final String? errorMessage;
   final bool includeSystem;
   final ValueChanged<bool> onToggleIncludeSystem;
   final VoidCallback onRefresh;
@@ -124,6 +128,29 @@ class _DataPermsScreenState extends State<DataPermsScreen> {
             ],
           ),
         ),
+        if (widget.scanningTrackers && widget.apps.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 12,
+                  height: 12,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 1.8,
+                    color: AppTheme.white,
+                  ),
+                ),
+                SizedBox(width: 8),
+                Text(
+                  'Scanning apps for hidden trackers...',
+                  style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 8),
 
         Expanded(
@@ -135,10 +162,34 @@ class _DataPermsScreenState extends State<DataPermsScreen> {
                       CircularProgressIndicator(color: AppTheme.white),
                       SizedBox(height: 12),
                       Text(
-                        'Checking apps, data & permissions...',
+                        'Loading installed apps...',
                         style: TextStyle(color: AppTheme.textSecondary),
                       ),
                     ],
+                  ),
+                )
+              : widget.errorMessage != null && widget.apps.isEmpty
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          widget.errorMessage!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: AppTheme.textSecondary,
+                            fontSize: 13.5,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        FilledButton(
+                          onPressed: widget.onRefresh,
+                          child: const Text('Try Again'),
+                        ),
+                      ],
+                    ),
                   ),
                 )
               : RefreshIndicator(
@@ -147,12 +198,23 @@ class _DataPermsScreenState extends State<DataPermsScreen> {
                   onRefresh: () async => widget.onRefresh(),
                   child: filtered.isEmpty
                       ? ListView(
-                          children: const [
-                            SizedBox(height: 80),
+                          children: [
+                            const SizedBox(height: 80),
                             Center(
-                              child: Text(
-                                'No apps found.',
-                                style: TextStyle(color: AppTheme.textSecondary),
+                              child: Column(
+                                children: [
+                                  const Text(
+                                    'No apps found.',
+                                    style: TextStyle(
+                                      color: AppTheme.textSecondary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  OutlinedButton(
+                                    onPressed: widget.onRefresh,
+                                    child: const Text('Refresh'),
+                                  ),
+                                ],
                               ),
                             ),
                           ],

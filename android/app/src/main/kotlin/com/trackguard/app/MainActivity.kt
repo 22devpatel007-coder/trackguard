@@ -38,6 +38,12 @@ class MainActivity : FlutterActivity() {
     private val worker = Executors.newFixedThreadPool(2) { r ->
         Thread(r, "tg-bridge-worker").apply { isDaemon = true }
     }
+    private val scanWorker = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "tg-dex-scan").apply {
+            isDaemon = true
+            priority = Thread.MIN_PRIORITY + 1
+        }
+    }
 
     private lateinit var prefs: PreferencesStore
     private lateinit var blocklistStore: BlocklistStore
@@ -103,6 +109,7 @@ class MainActivity : FlutterActivity() {
         TrackGuardVpnService.stateListeners.remove(stateListener)
         localLogStore.shutdown()
         worker.shutdownNow()
+        scanWorker.shutdownNow()
         super.onDestroy()
     }
 
@@ -245,30 +252,61 @@ class MainActivity : FlutterActivity() {
             "scanApps" -> {
                 val includeSystem = call.argument<Boolean>("includeSystem") ?: false
                 val runDexScan = call.argument<Boolean>("runDexScan") ?: true
-                worker.execute {
-                    val store = activeLogStore()
-                    val blockedCounts = store.getBlockedCountsByPackage()
-                    val apps = appScanner.scanInstalledApps(includeSystem, runDexScan, blockedCounts)
-                    mainHandler.post { result.success(apps) }
+                val executor = if (runDexScan) scanWorker else worker
+                executor.execute {
+                    try {
+                        val store = activeLogStore()
+                        val blockedCounts = try {
+                            store.getBlockedCountsByPackage()
+                        } catch (_: Throwable) {
+                            emptyMap()
+                        }
+                        val apps = appScanner.scanInstalledApps(includeSystem, runDexScan, blockedCounts)
+                        mainHandler.post { result.success(apps) }
+                    } catch (t: Throwable) {
+                        mainHandler.post {
+                            result.error("SCAN_ERROR", t.message ?: t.javaClass.simpleName, null)
+                        }
+                    }
                 }
             }
             "inspectApp" -> {
                 val pkg = call.argument<String>("packageName") ?: return result.error("ARG", "Missing packageName", null)
                 worker.execute {
-                    val store = activeLogStore()
-                    val blockedCounts = store.getBlockedCountsByPackage()
-                    val details = appScanner.inspectSingleApp(pkg, blockedCounts[pkg] ?: 0)
-                    val recentBlocked = store.getRecentBlockedDomainsForApp(pkg, 10)
-                    val payload = if (details != null) {
-                        details + mapOf("recentBlockedDomains" to recentBlocked)
-                    } else null
-                    mainHandler.post { result.success(payload) }
+                    try {
+                        val store = activeLogStore()
+                        val blockedCounts = try {
+                            store.getBlockedCountsByPackage()
+                        } catch (_: Throwable) {
+                            emptyMap()
+                        }
+                        val details = appScanner.inspectSingleApp(pkg, blockedCounts[pkg] ?: 0)
+                        val recentBlocked = try {
+                            store.getRecentBlockedDomainsForApp(pkg, 10)
+                        } catch (_: Throwable) {
+                            emptyList()
+                        }
+                        val payload = if (details != null) {
+                            details + mapOf("recentBlockedDomains" to recentBlocked)
+                        } else null
+                        mainHandler.post { result.success(payload) }
+                    } catch (t: Throwable) {
+                        mainHandler.post {
+                            result.error("INSPECT_ERROR", t.message ?: t.javaClass.simpleName, null)
+                        }
+                    }
                 }
             }
             "getTodayStats" -> {
                 worker.execute {
-                    val stats = activeLogStore().getTodayStats()
-                    mainHandler.post { result.success(stats) }
+                    try {
+                        val stats = activeLogStore().getTodayStats()
+                        mainHandler.post { result.success(stats) }
+                    } catch (t: Throwable) {
+                        mainHandler.post {
+                            result.error("STATS_ERROR", t.message ?: t.javaClass.simpleName, null)
+                        }
+                    }
                 }
             }
             "getRecentLogs" -> {
@@ -276,14 +314,26 @@ class MainActivity : FlutterActivity() {
                 val pkg = call.argument<String>("packageName")
                 val action = call.argument<String>("action")
                 worker.execute {
-                    val logs = activeLogStore().getRecentLogs(limit, pkg, action)
-                    mainHandler.post { result.success(logs) }
+                    try {
+                        val logs = activeLogStore().getRecentLogs(limit, pkg, action)
+                        mainHandler.post { result.success(logs) }
+                    } catch (t: Throwable) {
+                        mainHandler.post {
+                            result.error("LOGS_ERROR", t.message ?: t.javaClass.simpleName, null)
+                        }
+                    }
                 }
             }
             "clearLogs" -> {
                 worker.execute {
-                    activeLogStore().clearAll()
-                    mainHandler.post { result.success(true) }
+                    try {
+                        activeLogStore().clearAll()
+                        mainHandler.post { result.success(true) }
+                    } catch (t: Throwable) {
+                        mainHandler.post {
+                            result.error("CLEAR_ERROR", t.message ?: t.javaClass.simpleName, null)
+                        }
+                    }
                 }
             }
             "openAppSettings" -> {
