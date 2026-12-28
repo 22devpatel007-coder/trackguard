@@ -1,11 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'models/trackguard_models.dart';
 import 'screens/app_detail_screen.dart';
-import 'screens/apps_screen.dart';
 import 'screens/dashboard_screen.dart';
+import 'screens/data_perms_screen.dart';
 import 'screens/live_log_screen.dart';
 import 'screens/settings_screen.dart';
 import 'services/trackguard_bridge.dart';
@@ -13,6 +14,14 @@ import 'theme/app_theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: AppTheme.bg,
+      statusBarIconBrightness: Brightness.light,
+      systemNavigationBarColor: AppTheme.bg,
+      systemNavigationBarIconBrightness: Brightness.light,
+    ),
+  );
   runApp(const TrackGuardApp());
 }
 
@@ -24,7 +33,7 @@ class TrackGuardApp extends StatelessWidget {
     return MaterialApp(
       title: 'TrackGuard',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.darkTheme(),
+      theme: AppTheme.blackWhiteTheme(),
       home: const HomeShell(),
     );
   }
@@ -76,31 +85,26 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 
   void _subscribeLiveEvents() {
-    _eventSub = _bridge.eventsStream.listen(
-      (msg) {
-        final type = msg['type'];
-        if (type == 'state') {
-          _refreshStatusAndStats();
-        } else if (type == 'traffic_batch') {
-          final rawEvents = msg['events'];
-          if (rawEvents is List<Object?>) {
-            final incoming = rawEvents
-                .whereType<Map<Object?, Object?>>()
-                .map(TrafficLogEvent.fromMap)
-                .toList();
-            if (incoming.isNotEmpty && mounted) {
-              setState(() {
-                _logs = [...incoming.reversed, ..._logs].take(250).toList();
-              });
-              _refreshStatusAndStats();
-            }
+    _eventSub = _bridge.eventsStream.listen((msg) {
+      final type = msg['type'];
+      if (type == 'state') {
+        _refreshStatusAndStats();
+      } else if (type == 'traffic_batch') {
+        final rawEvents = msg['events'];
+        if (rawEvents is List<Object?>) {
+          final incoming = rawEvents
+              .whereType<Map<Object?, Object?>>()
+              .map(TrafficLogEvent.fromMap)
+              .toList();
+          if (incoming.isNotEmpty && mounted) {
+            setState(() {
+              _logs = [...incoming.reversed, ..._logs].take(250).toList();
+            });
+            _refreshStatusAndStats();
           }
         }
-      },
-      onError: (_) {
-        // Ignore gracefully when running outside Android device.
-      },
-    );
+      }
+    }, onError: (_) {});
   }
 
   Future<void> _refreshAll({required bool includeAppScan}) async {
@@ -120,9 +124,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         _status = s;
         _stats = st;
       });
-    } catch (_) {
-      // Graceful no-op outside Android runtime.
-    }
+    } catch (_) {}
   }
 
   Future<void> _refreshLogs() async {
@@ -186,6 +188,14 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     await _refreshStatusAndStats();
   }
 
+  Future<void> _toggleBlockApp(AppAuditItem app, bool blockTracking) async {
+    await _bridge.setAppMode(
+      app.packageName,
+      blockTracking ? 'standard' : 'bypass',
+    );
+    await _refreshAll(includeAppScan: true);
+  }
+
   void _openAppDetail(String packageName) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -200,18 +210,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final highRiskCount = _apps.where((a) => a.riskLevel == 'high').length;
-    final titles = ['TrackGuard', 'App Auditor', 'Live Traffic', 'Settings'];
+    final titles = ['TrackGuard', 'Data & Perms', 'Activity', 'Settings'];
 
     return Scaffold(
       appBar: AppBar(
-        title: Row(
-          children: [
-            const Icon(Icons.shield_rounded, color: AppTheme.emerald, size: 22),
-            const SizedBox(width: 8),
-            Text(titles[_tab]),
-          ],
-        ),
+        title: Text(titles[_tab]),
         actions: [
           if (_tab == 0 || _tab == 1)
             IconButton(
@@ -227,7 +230,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           DashboardScreen(
             status: _status,
             stats: _stats,
-            highRiskAppCount: highRiskCount,
             totalScannedApps: _apps.length,
             busy: _vpnBusy,
             bridge: _bridge,
@@ -235,9 +237,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             onPause5m: _pause5m,
             onResume: _resume,
             onChangeGlobalMode: _changeGlobalMode,
+            onOpenDataPermsTab: () => setState(() => _tab = 1),
             onOpenAppByPackage: _openAppDetail,
           ),
-          AppsScreen(
+          DataPermsScreen(
             apps: _apps,
             loading: _appsLoading,
             includeSystem: _includeSystem,
@@ -247,6 +250,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             },
             onRefresh: _scanApps,
             onSelectApp: (app) => _openAppDetail(app.packageName),
+            onToggleBlockApp: _toggleBlockApp,
           ),
           LiveLogScreen(
             events: _logs,
@@ -267,35 +271,40 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           ),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: (i) {
-          setState(() => _tab = i);
-          if (i == 2) _refreshLogs();
-          if (i == 0) _refreshStatusAndStats();
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.shield_outlined),
-            selectedIcon: Icon(Icons.shield_rounded),
-            label: 'Shield',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.apps_outlined),
-            selectedIcon: Icon(Icons.apps_rounded),
-            label: 'Apps',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.list_alt_outlined),
-            selectedIcon: Icon(Icons.list_alt_rounded),
-            label: 'Live Log',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.tune_rounded),
-            selectedIcon: Icon(Icons.tune_rounded),
-            label: 'Settings',
-          ),
-        ],
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: AppTheme.border, width: 1)),
+        ),
+        child: NavigationBar(
+          selectedIndex: _tab,
+          onDestinationSelected: (i) {
+            setState(() => _tab = i);
+            if (i == 2) _refreshLogs();
+            if (i == 0) _refreshStatusAndStats();
+          },
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.shield_outlined),
+              selectedIcon: Icon(Icons.shield_rounded),
+              label: 'Home',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.visibility_outlined),
+              selectedIcon: Icon(Icons.visibility_rounded),
+              label: 'Data & Perms',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.list_rounded),
+              selectedIcon: Icon(Icons.list_rounded),
+              label: 'Activity',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.settings_outlined),
+              selectedIcon: Icon(Icons.settings_rounded),
+              label: 'Settings',
+            ),
+          ],
+        ),
       ),
     );
   }

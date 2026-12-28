@@ -5,6 +5,7 @@ import '../services/trackguard_bridge.dart';
 import '../theme/app_theme.dart';
 import '../widgets/risk_badge.dart';
 
+/// Clean Black & White detail view for one app.
 class AppDetailScreen extends StatefulWidget {
   const AppDetailScreen({
     super.key,
@@ -53,10 +54,10 @@ class _AppDetailScreenState extends State<AppDetailScreen> {
         context: context,
         builder: (ctx) => AlertDialog(
           backgroundColor: AppTheme.surface,
-          title: const Text('Remove Payment Safety Bypass?'),
+          title: const Text('Turn off Payment Safe mode?'),
           content: Text(
-            '${_app!.appLabel} is excluded at the OS level so payments/UPI never fail or trigger VPN warnings. '
-            'Are you sure you want to filter it?',
+            '${_app!.appLabel} is currently untouched so payments and UPI always work. Turn it off?',
+            style: const TextStyle(color: AppTheme.textSecondary),
           ),
           actions: [
             TextButton(
@@ -64,12 +65,8 @@ class _AppDetailScreenState extends State<AppDetailScreen> {
               child: const Text('Keep Safe'),
             ),
             FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: AppTheme.amber,
-                foregroundColor: AppTheme.bg,
-              ),
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Disable Bypass'),
+              child: const Text('Turn Off'),
             ),
           ],
         ),
@@ -84,9 +81,8 @@ class _AppDetailScreenState extends State<AppDetailScreen> {
   Future<void> _allowDomain(String domain) async {
     await widget.bridge.allowDomain(domain);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Allowed $domain across TrackGuard')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('Allowed $domain')));
     widget.onChanged();
     await _load();
   }
@@ -95,24 +91,15 @@ class _AppDetailScreenState extends State<AppDetailScreen> {
   Widget build(BuildContext context) {
     final app = _app;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(app?.appLabel ?? widget.packageName),
-        actions: [
-          IconButton(
-            tooltip: 'Open Android Permission Settings',
-            onPressed: () => widget.bridge.openAppSettings(widget.packageName),
-            icon: const Icon(Icons.settings_outlined),
-          ),
-        ],
-      ),
+      appBar: AppBar(title: Text(app?.appLabel ?? widget.packageName)),
       body: _loading || app == null
           ? const Center(
-              child: CircularProgressIndicator(color: AppTheme.emerald),
+              child: CircularProgressIndicator(color: AppTheme.white),
             )
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
               children: [
-                // Header summary
+                // Header card
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(16),
@@ -120,6 +107,7 @@ class _AppDetailScreenState extends State<AppDetailScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Expanded(
                               child: Column(
@@ -128,16 +116,17 @@ class _AppDetailScreenState extends State<AppDetailScreen> {
                                   Text(
                                     app.appLabel,
                                     style: const TextStyle(
-                                      fontSize: 18,
+                                      fontSize: 20,
                                       fontWeight: FontWeight.w800,
+                                      color: AppTheme.textPrimary,
                                     ),
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    '${app.packageName} • v${app.versionName}',
+                                    app.packageName,
                                     style: const TextStyle(
-                                      fontSize: 11.5,
-                                      color: AppTheme.slate,
+                                      fontSize: 12,
+                                      color: AppTheme.textSecondary,
                                     ),
                                   ),
                                 ],
@@ -149,55 +138,20 @@ class _AppDetailScreenState extends State<AppDetailScreen> {
                                   : app.riskLevel,
                               labelOverride: app.isZeroTouchPayment
                                   ? 'UPI SAFE'
-                                  : 'RISK ${app.riskScore}/100',
+                                  : '${app.riskLevel.toUpperCase()} RISK',
                             ),
                           ],
                         ),
-                        if (app.dataCategories.isNotEmpty) ...[
-                          const SizedBox(height: 12),
-                          const Text(
-                            'Data & Access Profile',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: AppTheme.slate,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: [
-                              for (final d in app.dataCategories)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppTheme.surfaceAlt,
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(color: AppTheme.border),
-                                  ),
-                                  child: Text(
-                                    d,
-                                    style: const TextStyle(fontSize: 11),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ],
                         const SizedBox(height: 14),
                         SizedBox(
                           width: double.infinity,
                           child: OutlinedButton.icon(
                             onPressed: () =>
                                 widget.bridge.openAppSettings(app.packageName),
-                            icon: const Icon(
-                              Icons.admin_panel_settings_outlined,
-                              size: 18,
+                            icon: const Icon(Icons.settings_outlined, size: 18),
+                            label: const Text(
+                              'Turn off permissions in Settings',
                             ),
-                            label: const Text('Manage / Revoke OS Permissions'),
                           ),
                         ),
                       ],
@@ -206,48 +160,54 @@ class _AppDetailScreenState extends State<AppDetailScreen> {
                 ),
 
                 const SizedBox(height: 12),
-                // Zero-Touch Payment / UPI switch
+
+                // Payment / UPI Safe toggle
                 Card(
                   child: SwitchListTile(
                     value: app.isZeroTouchPayment,
-                    activeThumbColor: AppTheme.sky,
                     onChanged: _toggleZeroTouch,
                     title: const Text(
-                      'Zero-Touch Payment / Bypass Exclusion',
+                      'Payment / UPI Safe Bypass',
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
-                        fontSize: 14,
+                        fontSize: 14.5,
+                        color: AppTheme.textPrimary,
                       ),
                     ),
                     subtitle: const Text(
-                      'Traffic completely bypasses TrackGuard VPN tunnel at the Android OS level.',
-                      style: TextStyle(fontSize: 11.5, color: AppTheme.slate),
+                      'TrackGuard never touches this app.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppTheme.textSecondary,
+                      ),
                     ),
                   ),
                 ),
 
+                // Per-app blocking controls
                 if (!app.isZeroTouchPayment) ...[
                   const SizedBox(height: 12),
                   Card(
                     child: Padding(
-                      padding: const EdgeInsets.all(14),
+                      padding: const EdgeInsets.all(16),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
                             children: [
                               const Text(
-                                'Per-App Blocking Control',
+                                'Tracking control',
                                 style: TextStyle(
-                                  fontSize: 14,
+                                  fontSize: 15,
                                   fontWeight: FontWeight.w700,
+                                  color: AppTheme.textPrimary,
                                 ),
                               ),
                               const Spacer(),
                               if (app.hasCustomMode)
                                 TextButton(
                                   onPressed: () => _setMode(null),
-                                  child: const Text('Use Global'),
+                                  child: const Text('Reset'),
                                 ),
                             ],
                           ),
@@ -256,67 +216,49 @@ class _AppDetailScreenState extends State<AppDetailScreen> {
                             spacing: 8,
                             runSpacing: 8,
                             children: [
-                              _modeBtn(
+                              _modeChip(
                                 'standard',
-                                'Standard',
-                                Icons.shield_outlined,
-                                AppTheme.emerald,
+                                'Block Trackers',
                                 app.effectiveMode,
                               ),
-                              _modeBtn(
+                              _modeChip(
                                 'strict',
-                                'Strict',
-                                Icons.gpp_maybe_outlined,
-                                AppTheme.amber,
+                                'Extra Strict',
                                 app.effectiveMode,
                               ),
-                              _modeBtn(
+                              _modeChip(
                                 'firewall',
-                                'Block Internet',
-                                Icons.wifi_off_rounded,
-                                AppTheme.crimson,
+                                'No Internet',
                                 app.effectiveMode,
                               ),
-                              _modeBtn(
+                              _modeChip(
                                 'bypass',
-                                'Allow All',
-                                Icons.lock_open_rounded,
-                                AppTheme.sky,
+                                'Allow App',
                                 app.effectiveMode,
                               ),
                             ],
                           ),
-                          if (app.isHybridShoppingUpi) ...[
-                            const SizedBox(height: 10),
-                            const Text(
-                              'Tip: This app bundles shopping + UPI in one APK. Trackers stay blocked in Standard mode — tap "Pause 5 min" from the notification shade if a payment screen asks.',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: AppTheme.amber,
-                                height: 1.35,
-                              ),
-                            ),
-                          ],
                         ],
                       ),
                     ),
                   ),
                 ],
 
-                // "My App Broke -> 1-Tap Allow" recovery panel
+                // Recovery panel
                 if (app.recentBlockedDomains.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Card(
                     child: Padding(
-                      padding: const EdgeInsets.all(14),
+                      padding: const EdgeInsets.all(16),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
-                            'Recently Blocked — App Broken? Tap Allow',
+                            'App not working? Allow a domain',
                             style: TextStyle(
-                              fontSize: 14,
+                              fontSize: 15,
                               fontWeight: FontWeight.w700,
+                              color: AppTheme.textPrimary,
                             ),
                           ),
                           const SizedBox(height: 6),
@@ -327,26 +269,20 @@ class _AppDetailScreenState extends State<AppDetailScreen> {
                               title: Text(
                                 d.domain,
                                 style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13.5,
+                                  color: AppTheme.textPrimary,
                                 ),
                               ),
                               subtitle: Text(
-                                '${d.owner.isEmpty ? d.category : d.owner} • ${d.hits}x blocked',
+                                '${d.hits}x blocked',
                                 style: const TextStyle(
-                                  fontSize: 11,
-                                  color: AppTheme.slate,
+                                  fontSize: 11.5,
+                                  color: AppTheme.textSecondary,
                                 ),
                               ),
-                              trailing: TextButton(
+                              trailing: OutlinedButton(
                                 onPressed: () => _allowDomain(d.domain),
-                                child: const Text(
-                                  'Allow',
-                                  style: TextStyle(
-                                    color: AppTheme.emerald,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
+                                child: const Text('Allow'),
                               ),
                             ),
                         ],
@@ -356,134 +292,118 @@ class _AppDetailScreenState extends State<AppDetailScreen> {
                 ],
 
                 const SizedBox(height: 12),
-                // Embedded Tracker SDKs
+
+                // What data this app tracks
                 Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(14),
+                    padding: const EdgeInsets.all(16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Embedded Tracker SDKs (${app.trackers.length})',
+                          'Data this app tracks (${app.trackers.length} trackers)',
                           style: const TextStyle(
-                            fontSize: 14,
+                            fontSize: 15,
                             fontWeight: FontWeight.w700,
+                            color: AppTheme.textPrimary,
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          'Detected statically on-device inside APK DEX files.',
-                          style: TextStyle(fontSize: 11, color: AppTheme.slate),
-                        ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 10),
                         if (app.trackers.isEmpty)
                           const Text(
-                            'No known tracker SDK signatures detected.',
+                            'No known tracker SDKs found inside this app.',
                             style: TextStyle(
-                              fontSize: 12.5,
-                              color: AppTheme.emerald,
+                              fontSize: 13,
+                              color: AppTheme.textSecondary,
                             ),
                           )
                         else
-                          for (final t in app.trackers)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 6),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      const Icon(
-                                        Icons.track_changes_rounded,
-                                        size: 16,
-                                        color: AppTheme.amber,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Expanded(
-                                        child: Text(
-                                          t.name,
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 13,
-                                          ),
-                                        ),
-                                      ),
-                                      Text(
-                                        t.category,
-                                        style: const TextStyle(
-                                          fontSize: 10.5,
-                                          color: AppTheme.slate,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  if (t.dataCollected.isNotEmpty)
-                                    Padding(
-                                      padding: const EdgeInsets.only(
-                                        left: 22,
-                                        top: 2,
-                                      ),
-                                      child: Text(
-                                        'Collects: ${t.dataCollected.join(", ")}',
-                                        style: const TextStyle(
-                                          fontSize: 11,
-                                          color: AppTheme.slate,
-                                        ),
-                                      ),
-                                    ),
-                                ],
+                          for (int i = 0; i < app.trackers.length; i++) ...[
+                            if (i > 0) ...[
+                              const SizedBox(height: 10),
+                              const Divider(),
+                              const SizedBox(height: 10),
+                            ],
+                            Text(
+                              app.trackers[i].name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14,
+                                color: AppTheme.textPrimary,
                               ),
                             ),
+                            if (app.trackers[i].dataCollected.isNotEmpty) ...[
+                              const SizedBox(height: 3),
+                              Text(
+                                app.trackers[i].dataCollected.join(', '),
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: AppTheme.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ],
                       ],
                     ),
                   ),
                 ),
 
                 const SizedBox(height: 12),
-                // Granted permissions
+
+                // Permissions this app takes
                 Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(14),
+                    padding: const EdgeInsets.all(16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Granted Sensitive Permissions (${app.grantedPermissions.length})',
+                          'Permissions this app takes (${app.grantedPermissions.length})',
                           style: const TextStyle(
-                            fontSize: 14,
+                            fontSize: 15,
                             fontWeight: FontWeight.w700,
+                            color: AppTheme.textPrimary,
                           ),
                         ),
                         const SizedBox(height: 8),
                         if (app.grantedPermissions.isEmpty)
                           const Text(
-                            'No sensitive runtime permissions currently granted.',
+                            'No sensitive permissions granted.',
                             style: TextStyle(
-                              fontSize: 12.5,
-                              color: AppTheme.emerald,
+                              fontSize: 13,
+                              color: AppTheme.textSecondary,
                             ),
                           )
                         else
-                          for (final p in app.grantedPermissions)
+                          for (
+                            int i = 0;
+                            i < app.grantedPermissions.length;
+                            i++
+                          ) ...[
+                            if (i > 0) const Divider(),
                             ListTile(
                               dense: true,
                               contentPadding: EdgeInsets.zero,
                               title: Text(
-                                p.label,
+                                app.grantedPermissions[i].label,
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w600,
-                                  fontSize: 13,
+                                  fontSize: 14,
+                                  color: AppTheme.textPrimary,
                                 ),
                               ),
                               subtitle: Text(
-                                p.detail,
+                                app.grantedPermissions[i].detail,
                                 style: const TextStyle(
-                                  fontSize: 11,
-                                  color: AppTheme.slate,
+                                  fontSize: 12,
+                                  color: AppTheme.textSecondary,
                                 ),
                               ),
-                              trailing: RiskBadge(level: p.risk),
+                              trailing: RiskBadge(
+                                level: app.grantedPermissions[i].risk,
+                              ),
                             ),
+                          ],
                       ],
                     ),
                   ),
@@ -493,21 +413,12 @@ class _AppDetailScreenState extends State<AppDetailScreen> {
     );
   }
 
-  Widget _modeBtn(
-    String mode,
-    String label,
-    IconData icon,
-    Color color,
-    String current,
-  ) {
+  Widget _modeChip(String mode, String label, String current) {
     final selected = current == mode;
     return ChoiceChip(
-      avatar: Icon(icon, size: 16, color: selected ? color : AppTheme.slate),
-      label: Text(label, style: const TextStyle(fontSize: 12)),
+      label: Text(label),
       selected: selected,
       onSelected: (_) => _setMode(mode),
-      selectedColor: color.withValues(alpha: 0.18),
-      side: BorderSide(color: selected ? color : AppTheme.border),
     );
   }
 }
